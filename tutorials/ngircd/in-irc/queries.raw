@@ -1,0 +1,15 @@
+NICK alice
+USER alice 0 * :Alice
+WHOIS alice
+WHO *
+ISON alice bob
+USERHOST alice
+MODE alice +i
+AWAY :lunch
+LUSERS
+VERSION
+TIME
+LIST
+MOTD
+PING :1
+QUIT
