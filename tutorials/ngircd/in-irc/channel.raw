@@ -1,0 +1,11 @@
+NICK alice
+USER alice 0 * :Alice
+JOIN #test
+TOPIC #test :hello
+NAMES #test
+PRIVMSG #test :hi
+MODE #test +m
+MODE #test +o bob
+KICK #test bob :bye
+PART #test
+QUIT :bye

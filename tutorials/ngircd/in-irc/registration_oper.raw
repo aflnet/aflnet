@@ -1,0 +1,14 @@
+JOIN #test
+CAP LS
+NICK alice
+CAP REQ :multi-prefix
+CAP END
+USER alice 0 * :Alice
+NICK 1bad
+NICK alice2
+OPER oper oper
+JOIN #k secret
+MODE #k +kl secret 5
+INVITE bob #k
+STATS u
+QUIT

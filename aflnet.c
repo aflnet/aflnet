@@ -991,6 +991,33 @@ region_t* extract_requests_ftp(unsigned char* buf, unsigned int buf_size, unsign
   return regions;
 }
 
+region_t* extract_requests_irc(unsigned char* buf, unsigned int buf_size, unsigned int* region_count_ref)
+{
+  unsigned int byte_count = 0;
+  unsigned int cur_start = 0;
+  unsigned int region_count = 0;
+  region_t *regions = NULL;
+
+  //Each IRC message is one line. Lines should end with CRLF, but servers
+  //commonly accept a single LF too, so LF is used as the terminator.
+  //If the last line is not terminated, it still gets its own region
+  for (byte_count = 0; byte_count < buf_size; byte_count++) {
+    if ((buf[byte_count] == '\n') || (byte_count == buf_size - 1)) {
+      region_count++;
+      regions = (region_t *)ck_realloc(regions, region_count * sizeof(region_t));
+      regions[region_count - 1].start_byte = cur_start;
+      regions[region_count - 1].end_byte = byte_count;
+      regions[region_count - 1].state_sequence = NULL;
+      regions[region_count - 1].state_count = 0;
+
+      cur_start = byte_count + 1;
+    }
+  }
+
+  *region_count_ref = region_count;
+  return regions;
+}
+
 region_t* extract_requests_mqtt(unsigned char* buf, unsigned int buf_size, unsigned int* region_count_ref)
 {
   char *mem;
@@ -2158,6 +2185,54 @@ unsigned int* extract_response_codes_ftp(unsigned char* buf, unsigned int buf_si
     }
   }
   if (mem) ck_free(mem);
+  *state_count_ref = state_count;
+  return state_sequence;
+}
+
+unsigned int* extract_response_codes_irc(unsigned char* buf, unsigned int buf_size, unsigned int* state_count_ref)
+{
+  unsigned int cur_start = 0;
+  unsigned int *state_sequence = NULL;
+  unsigned int state_count = 0;
+
+  state_count++;
+  state_sequence = (unsigned int *)ck_realloc(state_sequence, state_count * sizeof(unsigned int));
+  state_sequence[state_count - 1] = 0;
+
+  while (cur_start < buf_size) {
+    unsigned int pos = cur_start;
+    unsigned int line_end = cur_start;
+
+    while ((line_end < buf_size) && (buf[line_end] != '\n')) line_end++;
+
+    //Ignore an incomplete line at the end of the buffer
+    if (line_end == buf_size) break;
+
+    //A reply looks like ":irc.example.net 001 alice :Welcome", so skip the
+    //optional server name before looking for the numeric reply code
+    if (buf[pos] == ':') {
+      while ((pos < line_end) && (buf[pos] != ' ')) pos++;
+      while ((pos < line_end) && (buf[pos] == ' ')) pos++;
+    }
+
+    //A reply code is exactly three digits followed by a space. Other messages
+    //(e.g., JOIN, PING or NOTICE) carry no reply code and are skipped
+    if ((line_end - pos >= 4) && isdigit(buf[pos]) && isdigit(buf[pos + 1]) &&
+        isdigit(buf[pos + 2]) && (buf[pos + 3] == ' ')) {
+      unsigned int message_code = (buf[pos] - '0') * 100 + (buf[pos + 1] - '0') * 10 + (buf[pos + 2] - '0');
+
+      if (message_code != 0) {
+        message_code = get_mapped_message_code(message_code);
+
+        state_count++;
+        state_sequence = (unsigned int *)ck_realloc(state_sequence, state_count * sizeof(unsigned int));
+        state_sequence[state_count - 1] = message_code;
+      }
+    }
+
+    cur_start = line_end + 1;
+  }
+
   *state_count_ref = state_count;
   return state_sequence;
 }
